@@ -2,6 +2,12 @@
 package com.pschmitt.keywatch;
 
 import android.content.Context;
+import android.util.Base64;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Locale;
 
 /**
  * The watcher script that runs as the shell user on the TV. It reads the remote's input device (found by name,
@@ -12,7 +18,42 @@ final class Script {
     static final String PATH = "/data/local/tmp/keywatch.sh";
     static final String PID = "/data/local/tmp/keywatch.pid";
 
+    private static final String ALIVE = "grep -q keywatch \"/proc/$(cat " + PID + " 2>/dev/null)/cmdline\" 2>/dev/null";
+
     private Script() {
+    }
+
+    /**
+     * Prints "outdated" when the TV has no or another script; else starts the watcher unless it runs, and prints
+     * "alive", "started" or "not running".
+     */
+    static String checkCommand(String script) {
+        return "case \"$(md5sum " + PATH + " 2>/dev/null)\" in " + md5(script) + "*) ;; *) echo outdated; exit;; esac; "
+                + "if " + ALIVE + "; then echo alive; exit; fi; "
+                // setsid + the short sleep: the watcher must not be attached when this adb session closes
+                + "setsid " + PATH + " > /dev/null 2>&1 < /dev/null & sleep 2; "
+                + "if " + ALIVE + "; then echo started; else echo not running; fi";
+    }
+
+    /** Writes the script and stops the old watcher (and its children) so that the new one can start. */
+    static String installCommand(String script) {
+        String encoded = Base64.encodeToString(script.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+        return "echo " + encoded + " | base64 -d > " + PATH + ".new && "
+                + "mv " + PATH + ".new " + PATH + " && chmod 755 " + PATH + "; "
+                + "p=$(cat " + PID + " 2>/dev/null); "
+                + "if [ -n \"$p\" ]; then pkill -P $p; kill $p; fi";
+    }
+
+    private static String md5(String text) {
+        try {
+            StringBuilder hex = new StringBuilder();
+            for (byte b : MessageDigest.getInstance("MD5").digest(text.getBytes(StandardCharsets.UTF_8))) {
+                hex.append(String.format(Locale.US, "%02x", b));
+            }
+            return hex.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     static String build(Context context) {

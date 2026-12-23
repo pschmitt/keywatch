@@ -47,7 +47,8 @@ The release build is signed with the debug key; it is meant to be sideloaded.
 
 Start the app **once** after installing: Android does not deliver the boot broadcast to an app that was
 never opened. Keep the TV awake and accept the "Allow USB debugging?" dialog with "Always allow". The app's
-screen shows its log (also `adb logcat -s KeyWatch`).
+screen and its notification say whether the buttons are handled right now; the screen also shows the log
+(`adb logcat -s KeyWatch`), where an outage is only a few lines.
 
 ## Configure the buttons
 

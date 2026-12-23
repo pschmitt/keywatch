@@ -20,8 +20,8 @@ public class MainActivity extends Activity {
         @Override
         public void run() {
             List<String> lines = new KeyLog(MainActivity.this).tail(14);
-            view.setText("KeyWatch\n\nThe YouTube and Star buttons are handled while this app runs in the background.\n"
-                    + "On the first start the TV asks to allow USB debugging: choose \"Always allow\".\n\n"
+            view.setText("KeyWatch\n\n" + KeyWatchService.HEALTH.state().text + "\n\n"
+                    + "Opens an app for the YouTube and Star buttons while it runs in the background.\n\n"
                     + String.join("\n", lines));
             handler.postDelayed(this, 2_000);
         }

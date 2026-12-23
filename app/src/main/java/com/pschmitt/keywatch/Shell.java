@@ -15,6 +15,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 
 import io.github.muntashirakon.adb.AdbStream;
 
@@ -33,7 +34,7 @@ final class Shell implements Closeable {
     private static final int ATTEMPTS = 3;
 
     private final Context context;
-    private final KeyLog log;
+    private final Consumer<String> log;
     private final ExecutorService pool = Executors.newCachedThreadPool(task -> {
         Thread thread = new Thread(task, "keywatch-adb");
         thread.setDaemon(true);
@@ -41,7 +42,7 @@ final class Shell implements Closeable {
     });
     private AdbManager adb;
 
-    Shell(Context context, KeyLog log) {
+    Shell(Context context, Consumer<String> log) {
         this.context = context;
         this.log = log;
     }
@@ -58,7 +59,7 @@ final class Shell implements Closeable {
             throw e;
         }
         adb = manager;
-        log.add("adb connected");
+        log.accept("adb connected");
     }
 
     /** Runs a shell command and returns its output, reconnecting and retrying if it stalls or fails. */
@@ -73,7 +74,7 @@ final class Shell implements Closeable {
                 result.cancel(true);
                 close();
                 if (attempt == ATTEMPTS) throw new IOException("adb kept failing: " + e);
-                log.add("adb retry " + attempt + "/" + ATTEMPTS + ": " + (e instanceof TimeoutException ? "no answer" : e.getCause()));
+                log.accept("adb retry " + attempt + "/" + ATTEMPTS + ": " + (e instanceof TimeoutException ? "no answer" : e.getCause()));
             }
         }
     }

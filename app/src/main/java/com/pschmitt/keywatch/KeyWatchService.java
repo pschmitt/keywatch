@@ -8,32 +8,26 @@ import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.IBinder;
-import android.util.Base64;
+import android.os.SystemClock;
 
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Keeps the key watcher running on the TV: connects to the TV's own adb, installs the script, starts it, and
- * checks every minute that it is still alive. A foreground service so it is not cut short after boot.
+ * checks every minute that it is still there and alive. A foreground service so it is not cut short after boot.
  */
 public class KeyWatchService extends Service {
     private static final String CHANNEL = "keywatch";
     private static final long CHECK_MS = 60_000;
     private static final long RETRY_MS = 15_000;
+    static final Health HEALTH = new Health();
     private static final AtomicBoolean RUNNING = new AtomicBoolean();
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, "KeyWatch", NotificationManager.IMPORTANCE_MIN));
-        Notification notification = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.ic_keywatch)
-                .setContentTitle("KeyWatch")
-                .setContentText("Remote buttons are handled")
-                .setOngoing(true)
-                .build();
-        startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        showState();
         if (RUNNING.compareAndSet(false, true)) {
             Thread loop = new Thread(this::loop, "keywatch");
             loop.setDaemon(true);
@@ -42,24 +36,47 @@ public class KeyWatchService extends Service {
         return START_STICKY;
     }
 
+    /** Starts in the foreground, or updates the notification when it already is. */
+    private void showState() {
+        String text = HEALTH.state().text;
+        Notification notification = new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_keywatch)
+                .setContentTitle("KeyWatch")
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setOnlyAlertOnce(true)
+                .setOngoing(true)
+                .build();
+        startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+    }
+
     private void loop() {
         KeyLog log = new KeyLog(this);
-        Shell shell = new Shell(this, log);
+        // During an outage only Health decides what is logged.
+        Shell shell = new Shell(this, line -> {
+            if (!HEALTH.failing()) log.add(line);
+        });
         log.add("service started");
         while (true) {
             long wait = CHECK_MS;
+            Health.State before = HEALTH.state();
+            String line;
             try {
-                installScript(shell, log);
-                String state = shell.run("p=$(cat " + Script.PID + " 2>/dev/null); "
-                        + "if grep -q keywatch /proc/$p/cmdline 2>/dev/null; then echo alive; else "
-                        // setsid + the short sleep: the watcher must not be attached when this adb session closes
-                        + "setsid " + Script.PATH + " > /dev/null 2>&1 < /dev/null & sleep 2; echo started; fi");
-                if (!"alive".equals(state)) log.add("watcher " + state);
+                String watcher = check(shell, log);
+                if ("alive".equals(watcher) || "started".equals(watcher)) {
+                    line = HEALTH.ok(SystemClock.elapsedRealtime());
+                    if ("started".equals(watcher)) log.add("watcher started");
+                } else {
+                    line = HEALTH.failed(Health.State.NO_WATCHER, "watcher: " + watcher, SystemClock.elapsedRealtime());
+                    wait = RETRY_MS;
+                }
             } catch (Exception e) {
-                log.add("adb: " + e);
+                line = HEALTH.failed(Health.State.NO_ADB, "adb: " + e, SystemClock.elapsedRealtime());
                 shell.close();
                 wait = RETRY_MS;
             }
+            if (line != null) log.add(line);
+            if (HEALTH.state() != before) showState();
             try {
                 Thread.sleep(wait);
             } catch (InterruptedException e) {
@@ -68,15 +85,16 @@ public class KeyWatchService extends Service {
         }
     }
 
-    /** Writes the script when it changed and stops the old watcher (and its children) so the new one starts. */
-    private void installScript(Shell shell, KeyLog log) throws Exception {
-        String encoded = Base64.encodeToString(Script.build(this).getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
-        String result = shell.run("echo " + encoded + " | base64 -d > " + Script.PATH + ".new && "
-                + "if cmp -s " + Script.PATH + ".new " + Script.PATH + "; then rm " + Script.PATH + ".new; echo same; else "
-                + "mv " + Script.PATH + ".new " + Script.PATH + " && chmod 755 " + Script.PATH + "; "
-                + "p=$(cat " + Script.PID + " 2>/dev/null); "
-                + "if [ -n \"$p\" ]; then pkill -P $p; kill $p; fi; echo updated; fi");
-        if (!"same".equals(result)) log.add("script " + result);
+    /** Makes sure the current script runs. The script itself is only sent when the TV has none or another one. */
+    private String check(Shell shell, KeyLog log) throws Exception {
+        String script = Script.build(this);
+        String check = Script.checkCommand(script);
+        String result = shell.run(check);
+        if (!"outdated".equals(result)) return result;
+        shell.run(Script.installCommand(script));
+        result = shell.run(check);
+        if (!"outdated".equals(result)) log.add("script updated");
+        return result;
     }
 
     @Override
