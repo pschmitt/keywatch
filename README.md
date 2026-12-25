@@ -43,7 +43,12 @@ adb shell am start -n com.pschmitt.keywatch/.MainActivity
 ```
 
 On NixOS pass `-Pandroid.aapt2FromMavenOverride=$ANDROID_HOME/build-tools/36.0.0/aapt2`.
-The release build is signed with the debug key; it is meant to be sideloaded.
+A local release build is signed with your own debug key, so it does not install over a published one.
+
+Published APKs are built by CI, all with the same key. A push to `main` replaces the `latest` prerelease;
+a tag such as `v1.1` makes a versioned release, which is what F-Droid offers. The version code is the
+number of commits (`scripts/version-code.sh`); the version name is in `app/build.gradle`. A push to a
+`release-*` branch builds and checks a signed APK without publishing it.
 
 Start the app **once** after installing: Android does not deliver the boot broadcast to an app that was
 never opened. Keep the TV awake and accept the "Allow USB debugging?" dialog with "Always allow". The app's

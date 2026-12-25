@@ -1,0 +1,52 @@
+name: Signed build
+
+# Builds a release-* branch as the Release workflow would, but publishes nothing: the signed APK is in
+# the run's artifacts. Not for other branches, so that an unreviewed dependency update never runs next
+# to the signing key.
+
+on:
+  push:
+    branches:
+      - release-*
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The versionCode counts commits.
+          fetch-depth: 0
+
+      - uses: pschmitt/ci-workflows/.github/actions/setup-jdk-gradle@main
+
+      - name: Run unit tests and lint
+        run: ./gradlew testDebugUnitTest lintDebug
+
+      - name: Decode CI signing keystore
+        id: ci_keystore
+        uses: pschmitt/ci-workflows/.github/actions/decode-ci-keystore@main
+        with:
+          keystore-base64: ${{ secrets.CI_KEYSTORE_BASE64 }}
+          file-name: keywatch-ci.jks
+
+      - name: Build and check the release APK
+        env:
+          CI_KEYSTORE_PATH: ${{ steps.ci_keystore.outputs.path }}
+          CI_KEYSTORE_PASSWORD: ${{ secrets.CI_KEYSTORE_PASSWORD }}
+          CI_KEY_ALIAS: ${{ secrets.CI_KEY_ALIAS }}
+          CI_KEY_PASSWORD: ${{ secrets.CI_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease checkReleaseApk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: keywatch-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
