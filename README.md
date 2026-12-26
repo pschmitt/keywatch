@@ -21,6 +21,9 @@ devices and remotes should work if the remote's input device is named `Google TV
    it detached (`setsid`). A lock file lets only one copy run.
 4. Every minute it checks that the watcher is alive and starts it again if not. When the script changed,
    the old watcher and its children are stopped first.
+5. The TV can replace the remote's input device while it runs. `getevent` does not notice and would read the
+   deleted one forever, so the watcher checks every two seconds that it has the current device open and
+   switches over otherwise. The app's check looks for the same problem.
 
 The adb client is [libadb-android](https://github.com/MuntashirAkon/libadb-android). Over loopback a
 command now and then gets no answer, so every command has a 10 s limit and is retried on a fresh connection.

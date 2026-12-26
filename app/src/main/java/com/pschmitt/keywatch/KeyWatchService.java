@@ -63,9 +63,13 @@ public class KeyWatchService extends Service {
             String line;
             try {
                 String watcher = check(shell, log);
-                if ("alive".equals(watcher) || "started".equals(watcher)) {
+                if ("alive".equals(watcher) || "started".equals(watcher) || "unstuck".equals(watcher)) {
                     line = HEALTH.ok(SystemClock.elapsedRealtime());
                     if ("started".equals(watcher)) log.add("watcher started");
+                    if ("unstuck".equals(watcher)) log.add("watcher read a remote that was gone, reconnected it");
+                } else if ("no remote".equals(watcher)) {
+                    line = HEALTH.failed(Health.State.NO_REMOTE, "remote not found", SystemClock.elapsedRealtime());
+                    wait = RETRY_MS;
                 } else {
                     line = HEALTH.failed(Health.State.NO_WATCHER, "watcher: " + watcher, SystemClock.elapsedRealtime());
                     wait = RETRY_MS;

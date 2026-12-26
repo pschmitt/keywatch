@@ -15,6 +15,7 @@ final class Health {
         WATCHING("Remote buttons are handled"),
         NO_ADB("Remote buttons are not handled: can't connect to the TV's adb. Check that network debugging is on "
                 + "and allowed for this app."),
+        NO_REMOTE("Remote buttons are not handled: the TV does not see the remote."),
         NO_WATCHER("Remote buttons are not handled: the watcher does not start.");
 
         final String text;

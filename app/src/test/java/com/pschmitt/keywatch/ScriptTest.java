@@ -11,7 +11,7 @@ import java.nio.file.Files;
 
 /** Runs the check in a real shell, with the TV's paths moved to a temporary directory. */
 public class ScriptTest {
-    private static final String WATCHER = "#!/bin/sh\necho $$ > DIR/keywatch.pid\nsleep 30\n";
+    private static final String WATCHER = "#!/bin/sh\necho $$ > DIR/keywatch.pid\nDIR/getevent &\nsleep 30\n";
 
     private String check(File dir, String script) throws Exception {
         String command = Script.checkCommand(script).replace("/data/local/tmp", dir.getPath());
@@ -24,6 +24,9 @@ public class ScriptTest {
         File dir = Files.createTempDirectory("kw").toFile();
         String script = WATCHER.replace("DIR", dir.getPath());
         assertEquals("outdated", check(dir, script));
+        File reader = new File(dir, "getevent");
+        Files.write(reader.toPath(), "#!/bin/sh\nsleep 30\n".getBytes(StandardCharsets.UTF_8));
+        reader.setExecutable(true);
 
         File file = new File(dir, "keywatch.sh");
         Files.write(file.toPath(), script.getBytes(StandardCharsets.UTF_8));
