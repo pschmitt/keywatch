@@ -104,7 +104,8 @@ public class WatcherTest {
     }
 
     private void run() throws IOException {
-        ProcessBuilder builder = new ProcessBuilder(dir + "/keywatch.sh");
+        // through sh: there is no /system/bin/sh here
+        ProcessBuilder builder = new ProcessBuilder("sh", dir + "/keywatch.sh");
         builder.environment().merge("PATH", dir.getPath(), (path, mine) -> mine + ":" + path);
         watcher = builder.redirectErrorStream(true).redirectOutput(new File(dir, "output")).start();
     }
